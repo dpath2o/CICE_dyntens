@@ -1,6 +1,5 @@
 """G0: fresh two-day global off/unity controls on one executable."""
 import argparse
-import importlib.util
 import json
 import re
 import shutil
@@ -180,9 +179,7 @@ class GlobalControlWorkflow(EvidenceWorkflow):
     def analyse(self):
         from netCDF4 import Dataset
         # Reuse the exact chunked NetCDF comparator, without its G1 FSD-sum gate.
-        spec = importlib.util.spec_from_file_location('g0_exact', self.spec.repo/'tools/compare_dyntens_runs.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        from ..validation import compare_runs as module
         records = []
         for name in NAMES:
             case, run = self.spec.repo/'global_tests/G0'/name, self.spec.runs/name

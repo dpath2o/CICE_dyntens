@@ -26,6 +26,9 @@ cice-test-fsd = "CICE_testing.validation.fsd:main"
 cice-test-mapping = "CICE_testing.workflows.fortran_mapping:main"
 cice-test-fixtures = "CICE_testing.workflows.fortran_fixtures:main"
 cice-test-figures = "CICE_testing.plotting.validation:main"
+cice-test-compare = "CICE_testing.validation.compare_runs:main"
+cice-test-dtsf = "CICE_testing.workflows.dtsf_experiments:main"
+cice-test-archive = "CICE_testing.workflows.archive_runs:main"
 
 [tool.setuptools]
 package-dir = {"CICE_testing" = "."}

@@ -92,8 +92,7 @@ plots.snapshot(Path('/path/to/runs/dt_b65_sp_s1/history/iceh.2005-01-01.nc'))
 
 Existing `python test_scripts/<script>.py ...` commands and helper imports stay
 available as compatibility adapters; there is one implementation in the package.
-The existing unit tests remain in `test_scripts/`. New package tests live in
-`CICE_testing/tests/` and can travel with the package.
+Project regression tests now live in `CICE_testing/tests/`. Legacy CLI adapters remain temporarily for published commands. The exact NetCDF comparator lives in `validation/compare_runs.py`.
 
 ```bash
 cice-test-box prepare --repo "$CICE_MODEL_REPO" --runs "$CICE_TEST_RUNS" \
@@ -146,7 +145,6 @@ global FSD sum policy belongs to G1. The inherited wave mode is constant, not WH
 ## Verification
 
 ```bash
-python -m unittest discover -s test_scripts -v
 python -m pytest CICE_testing/tests -q
 cice-test-mapping --repo "$CICE_MODEL_REPO" --fc ifort --fflags '-O0 -g -check all -traceback'
 cice-test-fixtures --repo "$CICE_MODEL_REPO" --fc ifort --fflags '-O0 -g -check all -traceback'
@@ -172,3 +170,7 @@ that runtime result or certify unverified MPI comparisons.
 [Case organisation](../docs/development/case_organisation.md) defines stable run IDs, case directory migration, backup/provenance and Git inclusion. `organise_test_cases.py plan|apply` moves only configurations and legacy caselists; completed runs stay fixed. Workflows resolve root or nested configurations and preserve input-hash checks through a reproducible relocation ledger.
 
 `notebooks/B0.ipynb` through `B6.6.ipynb`, including `B6.5-F.ipynb`, and `G0.ipynb`–`G2.ipynb` generate conceptual PyGMT diagrams and expose optional actual-history plotting. Recreate all designs with `python -m CICE_testing.plotting.development --case all --output docs/development/figures`. No conceptual figure is labelled as measured output or a validation PASS.
+
+## Historical generated plot scripts
+
+Removed byte-identical generated copies of the upstream `ciceplots.csh`, `ciceplots2d.py` and `timeseries.py` from historical box case trees. The original native scripts remain in `configuration/scripts/` for CICE setup compatibility and Git history preserves every prior case. Use the package PyGMT plotting workflows for new analysis. Native CICE utility code is not part of the project testing package.

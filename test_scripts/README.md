@@ -1,7 +1,7 @@
 # Testing entry points
 
 Implementation now lives in [CICE_testing](../CICE_testing/README.md). This
-folder retains compatibility entry points and the existing regression tests.
+folder retains compatibility entry points only; regression tests live under CICE_testing/tests.
 Use the [workflow scripts](../CICE_testing/scripts/) or installed `cice-test-*`
 commands for new work. All report figures use PyGMT; see the
 [figure notebook](../CICE_testing/notebooks/validation_figures.ipynb).
@@ -62,7 +62,7 @@ Do not renormalise the restart based solely on these reports.
 Synthetic test of classification, land exclusion, weighting and unit conversion:
 
 ```bash
-python3 -m unittest discover -s test_scripts -v
+python3 -m pytest CICE_testing/tests -q
 ```
 
 ## Nonbinary history masks
