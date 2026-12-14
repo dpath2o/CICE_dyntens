@@ -20,7 +20,7 @@ def category(name):
 def tracked(repo,path):
     return bool(subprocess.check_output(["git","-C",str(repo),"ls-files","--",str(path)],text=True).strip())
 
-def plan(repo,runs,archive):
+def plan(repo,runs,archive,exclude=()):
     entries=[]
     def add(p,d):
         if p.is_symlink(): return
@@ -28,9 +28,10 @@ def plan(repo,runs,archive):
         entries.append({"source":str(p),"target":str(d)})
     for p in sorted(runs.iterdir()):
         group=category(p.name)
+        if p.name in exclude: continue
         if group: add(p,archive/group/"runs"/p.name)
     for case in sorted((repo/"global_tests/G0").iterdir()):
-        if not case.is_dir() or case.name=="reference": continue
+        if not case.is_dir() or case.name=="reference" or case.name in exclude: continue
         for p in sorted(case.iterdir()):
             if (p.name=="logs" or re.search(r"\.o[0-9]+$",p.name)) and not tracked(repo,p):
                 add(p,archive/"global/G0/case-evidence"/case.name/p.name)
@@ -46,11 +47,12 @@ def main():
     p.add_argument("--runs",type=Path,required=True)
     p.add_argument("--archive",type=Path,required=True)
     p.add_argument("--confirm-inactive",action="store_true",help="Confirm no job accesses ANY candidate and no notebooks are writing.")
+    p.add_argument("--exclude",action="append",default=[],help="Skip a named case (e.g. active or not yet reviewed)")
     args=p.parse_args()
     repo,runs,archive=(x.resolve() for x in (args.repo,args.runs,args.archive))
     if archive==runs or runs in archive.parents or repo==archive or repo in archive.parents:
         p.error("Archive must be outside repo and active runs")
-    entries=plan(repo,runs,archive)
+    entries=plan(repo,runs,archive,args.exclude)
     print(json.dumps(entries,indent=2))
     if args.action=="plan": return
     if not args.confirm_inactive: p.error("Check qstat and running analysis, then confirm inactive")
