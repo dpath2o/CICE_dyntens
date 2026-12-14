@@ -16,7 +16,7 @@ BUDGET = ("f_hs","f_Tsfc","f_snow","f_rain","f_sst","f_sss","f_congel","f_frazil
 # Differences in physical parameters are deliberately limited. History settings
 # are evaluated separately because the smoke output is not the paper output.
 PHYSICS = ("grid_nml","tracer_nml","thermo_nml","dynamics_nml","shortwave_nml","ponds_nml","snow_nml","forcing_nml","domain_nml","zbgc_nml")
-ALLOWED = {"nfsd","tr_fsd","restart_fsd","wave_spec_type","wave_spec_file","atm_data_dir","ycycle"}
+ALLOWED = {"nfsd","tr_fsd","restart_fsd","wave_spec_type","wave_spec_file","atm_data_dir","ycycle","max_blocks"}
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -83,7 +83,7 @@ def configure(template, ref, name, segment):
                  hist_avg=".true.,.true.,.true.,.true.,.true.",
                  dumpfreq="'m','x','x','x','x'",dumpfreq_n="1,1,1,1,1",
                  dump_last=".true.",write_ic=".true." if segment==1 else ".false.",
-                 history_precision="8",debug_forcing=".false.")
+                 history_precision="8",debug_forcing=".false.",max_blocks="10")
     for k,v in edits.items():
         text=setval(text,k,v)
     return text
@@ -153,6 +153,7 @@ def stage(repo,runs,name,segment):
     p=case/"segments"/f"ice_in.{segment:02d}"
     if digest(p)!=manifest["segments"][segment-1]["sha256"]:
         raise ValueError("Segment changed after preparation")
+    if not (run/"cice").is_file(): raise ValueError("Build executable first")
     if segment>1:
         start=DATES[segment-1]
         pointer=(run/"ice.restart_file").read_text().strip().strip("'\"")
