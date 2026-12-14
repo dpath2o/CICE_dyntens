@@ -17,6 +17,19 @@ BUDGET = ("f_hs","f_Tsfc","f_snow","f_rain","f_sst","f_sss","f_congel","f_frazil
 # are evaluated separately because the smoke output is not the paper output.
 PHYSICS = ("grid_nml","tracer_nml","thermo_nml","dynamics_nml","shortwave_nml","ponds_nml","snow_nml","forcing_nml","domain_nml","zbgc_nml")
 ALLOWED = {"nfsd","tr_fsd","restart_fsd","wave_spec_type","wave_spec_file","atm_data_dir","ycycle","max_blocks"}
+# Explicitly reviewed additions in the DTSF source template. They must stay
+# neutral for the two controls; a new or changed addition is a review gate.
+EXTRA = {
+    "dyntens_g_const":"1.0", "dyntens_g_mode":"'constant'",
+    "use_dyntens":".false.", "use_dyntens_diagnostics":".false.",
+    "yield_curve":"'ellipse'", "era5_mod_fac":"1.0", "era5_mod_var":"'none'",
+    "tide_curr_fac":"1.0", "tide_data_format":"'CICE_TMD3'",
+    "tide_data_type":"'none'", "tide_depth_mismatch":"4.0",
+    "tide_h_eff_min":"50.0", "tide_ramp_days":"20.0", "tide_speed_cap":"2.0",
+    "tide_use_bathymetry_limit":".true.", "tide_use_currents":".false.",
+    "tide_use_ssh":".false.", "tide_wct_full":"80.0", "tide_wct_min":"20.0",
+    "tide_data_file":"'/g/data/gv90/da1339/afim_input/CATS08_v23/CATS2008_v2023_on_CICE_tgrid_SH50_proto.nc'",
+}
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -35,7 +48,7 @@ def values(text):
             key = (group,k.strip().lower())
             if key in result:
                 raise ValueError(f"Duplicate namelist key: {key}")
-            result[key] = re.sub(r"\s+","",v).lower().rstrip(",")
+            result[key] = re.sub(r"\s+","",v).rstrip(",")
     return result
 
 def setval(text,key,val):
@@ -53,7 +66,7 @@ def compare(ref, template):
             group,key = k
             differences.append(dict(group=group,key=key,reference=a.get(k),template=b.get(k),
                 review_required=group in PHYSICS and key not in ALLOWED and
-                (k not in b or (k in a and k in b))))
+                (k not in b or (k in a and k in b) or (k not in a and b[k] != EXTRA.get(key)))))
     return differences
 
 def configure(template, ref, name, segment):
@@ -63,7 +76,7 @@ def configure(template, ref, name, segment):
     # Preserve all shared daily Cs-high history requests; unavailable diagnostics
     # are recorded separately, not inserted as unsupported namelist keys.
     for (group,key),val in a.items():
-        if group.startswith("icefields") and val=="'d'" and (group,key) in b:
+        if group.startswith("icefields") and val=="'d'" and (group,key) in b and key not in ("f_dagedtt","f_dagedtd"):
             text = setval(text,key,"'d'")
     for key in BUDGET+("f_aice","f_hi","f_uvel","f_vvel","f_aicen"):
         text = setval(text,key,"'d'")
@@ -77,6 +90,7 @@ def configure(template, ref, name, segment):
                  restart_fsd=".true." if waves and segment>1 else ".false.",
                  tr_fsd=".true." if waves else ".false.",nfsd="12" if waves else "1",
                  wave_spec_type="'constant'" if waves else "'none'",
+                 wave_spec_file=b[("forcing_nml","wave_spec_file")] if waves else a[("forcing_nml","wave_spec_file")],
                  use_dyntens=".false.",use_dyntens_diagnostics=".false.",
                  dyntens_g_mode="'constant'",dyntens_g_const="1.0",
                  histfreq="'d','x','x','x','x'",histfreq_n="1,1,1,1,1",
@@ -138,6 +152,8 @@ def prepare(repo,runs,reference,apply):
             launcher=re.sub(r"(?m)^cd .*global_tests/G0/dt_1995_smoke_off$", "cd "+str(case)+" || exit 2",launcher)
             launcher=launcher.replace("dt_1995_smoke_off",name)
             launcher=launcher.replace("cd ${ICE_RUNDIR}","cd ${ICE_RUNDIR} || exit 2")
+            if str(case) not in launcher or "global_tests/G0" in launcher:
+                raise ValueError("Failed to retarget PBS launcher")
             (case/"cice.run").write_text(launcher)
             for i in range(1,5):
                 p=case/"segments"/f"ice_in.{i:02d}"
@@ -183,7 +199,7 @@ def main():
     ap.add_argument("action",choices=("plan","prepare","stage"))
     ap.add_argument("--repo",type=Path,default=Path.cwd())
     ap.add_argument("--runs",type=Path,required=True)
-    ap.add_argument("--reference",type=Path)
+    ap.add_argument("--reference",type=Path,help="Defaults to tracked exact Cs-high reference")
     ap.add_argument("--case",choices=NAMES)
     ap.add_argument("--segment",type=int,choices=range(1,5))
     args=ap.parse_args()
@@ -191,8 +207,8 @@ def main():
         if not args.case or not args.segment: ap.error("stage requires --case and --segment")
         stage(args.repo.resolve(),args.runs.resolve(),args.case,args.segment)
     else:
-        if not args.reference: ap.error("reference Cs-high ice_in required")
-        prepare(args.repo.resolve(),args.runs.resolve(),args.reference,args.action=="prepare")
+        ref=args.reference or args.repo/"experiments/dtsf/reference/Cs-high.ice_in"
+        prepare(args.repo.resolve(),args.runs.resolve(),ref,args.action=="prepare")
 
 if __name__=="__main__":
     main()
