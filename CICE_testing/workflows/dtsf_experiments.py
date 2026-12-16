@@ -215,7 +215,7 @@ def prepare_baseline(repo,runs):
         p.write_text(p.read_text().replace(NAMES[1],NAMES[2]))
     manifest.update(source_commit=commit,control_source_commit=wm["source_commit"],
                     status="experimental live feedback, prepared",feedback_status="G1/G2 live validation outstanding",
-                    mapping="global_fsd",gmin=.05,closure_max=.05,segments=[])
+                    mapping="global_fsd",gmin=.05,closure_warn=.05,zero_sum_policy="category neutral",segments=[])
     for i,config in enumerate(configs,1):
         p=case/"segments"/f"ice_in.{i:02d}"
         p.write_text(config)
