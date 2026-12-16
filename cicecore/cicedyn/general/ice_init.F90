@@ -2437,7 +2437,7 @@
                if (use_dyntens .and. trim(dyntens_g_mode)=='box_fsd') then
                   write(nu_diag,*) ' Controlled box shadow-FSD momentum feedback; not global/live-FSD feedback'
                else if (use_dyntens .and. trim(dyntens_g_mode)=='global_fsd') then
-                  write(nu_diag,*) ' Native conditioned FSD feedback; closure cap=0.05'
+                  write(nu_diag,*) ' Native conditioned FSD feedback; closure warning=0.05; zero sum uses neutral scaling'
                else
                   write(nu_diag,*) ' FSD candidate only: applied g=1; Ktens unchanged'
                endif
