@@ -150,11 +150,12 @@
         use ice_grid, only: tmask
         type(block) :: b
         integer(kind=int_kind) :: iblk, i, j, ig
-        if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'box_constant') then
+        if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'box_constant' .or. &
+             trim(dyntens_g_mode) == 'global_fsd') then
            ! B6.5-F: same neutral land/boundary policy in both independent paths.
            ! Candidate validation/reduction must finish before this exchange.
            dyntens_gT = c1
-           if (trim(dyntens_g_mode) == 'box_fsd') then
+           if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'global_fsd') then
               if (.not. allocated(dyntens_g_candidateT)) call abort_ice('Mapped candidates unavailable')
            endif
            do iblk = 1, nblocks
@@ -162,7 +163,7 @@
               do j = b%jlo, b%jhi
                  do i = b%ilo, b%ihi
                     if (.not. tmask(i,j,iblk)) cycle
-                    if (trim(dyntens_g_mode) == 'box_fsd') then
+                    if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'global_fsd') then
                        dyntens_gT(i,j,iblk) = dyntens_g_candidateT(i,j,iblk)
                     else
                        dyntens_gT(i,j,iblk) = dyntens_g_const
@@ -204,9 +205,10 @@
         use ice_arrays_column, only: floe_rad_c
         use icepack_intfc, only: icepack_query_tracer_flags, icepack_query_tracer_indices
         use ice_global_reductions, only: global_sum
-        use ice_dyntens_mapping, only: dyntens_map_fsd, dyntens_box_inputs, dyntens_ok, dyntens_inactive
+        use ice_dyntens_mapping, only: dyntens_map_fsd, dyntens_map_conditional, dyntens_box_inputs, &
+             dyntens_ok, dyntens_inactive, dyntens_conditioned
         type(block) :: b
-        integer (kind=int_kind) :: nt_fsd, iblk, i, j, ierr, bad, total_bad
+        integer (kind=int_kind) :: nt_fsd, iblk, i, j, ierr, bad, total_bad, conditioned, total_conditioned
         integer :: status, diagnostic_category
         logical (kind=log_kind) :: tr_fsd
         real (kind=dbl_kind) :: fraction, g, effective
@@ -236,13 +238,18 @@
         ktens_eff_candidateT = Ktens
         dyntens_mapping_statusT = real(dyntens_inactive,dbl_kind)
         bad = 0
+        conditioned = 0
         ! Owned ocean cells only; these fields are not used by stencils.
         do iblk=1,nblocks
            b=get_block(blocks_ice(iblk),iblk)
            do j=b%jlo,b%jhi
               do i=b%ilo,b%ihi
                  if (.not. tmask(i,j,iblk)) cycle
-                 if (trim(dyntens_box_fixture)=='none') then
+                 if (trim(dyntens_g_mode)=='global_fsd') then
+                    call dyntens_map_conditional(aicen(i,j,:,iblk), trcrn(i,j,nt_fsd:nt_fsd+nfsd-1,:,iblk), &
+                         2._dbl_kind*floe_rad_c, dyntens_diameter_threshold, dyntens_g_min, Ktens, &
+                         0.05_dbl_kind, fraction, g, effective, status)
+                 else if (trim(dyntens_box_fixture)=='none') then
                     call dyntens_map_fsd(aicen(i,j,:,iblk), trcrn(i,j,nt_fsd:nt_fsd+nfsd-1,:,iblk), &
                          2._dbl_kind*floe_rad_c, dyntens_diameter_threshold, dyntens_g_min, Ktens, &
                          fraction, g, effective, status)
@@ -253,7 +260,8 @@
                     call dyntens_map_fsd(fixture_area, fixture_fsd, 2._dbl_kind*floe_rad_c, &
                          dyntens_diameter_threshold, dyntens_g_min, Ktens, fraction, g, effective, status)
                  endif
-                 if (status /= dyntens_ok .and. status /= dyntens_inactive) then
+                 if (status == dyntens_conditioned) conditioned=conditioned+1
+                 if (status /= dyntens_ok .and. status /= dyntens_inactive .and. status /= dyntens_conditioned) then
                     if (bad == 0) then
                        write(nu_diag,*) 'dyntens invalid: rank, block, i, j, status=', &
                             my_task, blocks_ice(iblk), i, j, status
@@ -279,6 +287,11 @@
         enddo
         ! All ranks reach the reduction before rejecting invalid state.
         total_bad=global_sum(bad,distrb_info)
+        if (trim(dyntens_g_mode)=='global_fsd') then
+           total_conditioned=global_sum(conditioned,distrb_info)
+           if (my_task==master_task .and. total_conditioned>0) &
+                write(nu_diag,*) 'DTSF conditioned cells this evaluation = ',total_conditioned
+        endif
         if (total_bad > 0) call abort_ice('Invalid occupied FSD in dyntens candidate mapping; see status log')
       end subroutine update_dyntens_candidates
 ! dpath2o: dyntens
@@ -325,7 +338,7 @@
            if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'box_constant') then
               if (nx_global /= 12 .or. ny_global /= 12) call abort_ice('B6.5-F modes require 12x12 box')
            endif
-           if (trim(dyntens_g_mode) == 'box_fsd') then
+           if (trim(dyntens_g_mode) == 'box_fsd' .or. trim(dyntens_g_mode) == 'global_fsd') then
               ! FSD initialization and collective validation occur after init_restart.
               dyntens_gT = c1
               ktens_effT = Ktens
