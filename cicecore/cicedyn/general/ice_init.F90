@@ -1571,8 +1571,8 @@
       endif
       ! Diagnostics leave momentum unchanged except the explicit box_fsd test.
       if (use_dyntens_diagnostics) then
-         if (use_dyntens .and. trim(dyntens_g_mode)/='box_fsd') &
-              call abort_ice('FSD diagnostics require use_dyntens=F except explicit box_fsd')
+         if (use_dyntens .and. trim(dyntens_g_mode)/='box_fsd' .and. trim(dyntens_g_mode)/='global_fsd') &
+              call abort_ice('FSD diagnostics require use_dyntens=F except box_fsd or global_fsd')
          if (kdyn /= 1 .or. grid_ice /= 'C' .or. evp_algorithm /= 'standard_2d' .or. &
              visc_method /= 'avg_zeta' .or. yield_curve /= 'ellipse' .or. revised_evp) &
               call abort_ice('FSD diagnostics require C-grid standard_2d EVP, avg_zeta, ellipse, revised_evp=F')
@@ -1585,11 +1585,15 @@
               call abort_ice('Invalid dyntens coefficient')
       endif
 ! dpath2o: dyntens
+      if (trim(dyntens_g_mode)=='global_fsd') then
+         if (.not. use_dyntens_diagnostics .or. trim(dyntens_box_fixture)/='none') &
+              call abort_ice('global_fsd requires native FSD diagnostics and no fixture')
+      endif
       ! Do not silently leave an enabled local coefficient unused.
       ! Other grids, solvers and U-point strength interpolation are not wired yet.
       if (use_dyntens) then
          select case(trim(dyntens_g_mode))
-         case('constant','box_band','box_fsd','box_constant')
+         case('constant','box_band','box_fsd','box_constant','global_fsd')
          case default
             call abort_ice('Unknown dyntens_g_mode')
          end select
@@ -2432,6 +2436,8 @@
             if (use_dyntens_diagnostics) then
                if (use_dyntens .and. trim(dyntens_g_mode)=='box_fsd') then
                   write(nu_diag,*) ' Controlled box shadow-FSD momentum feedback; not global/live-FSD feedback'
+               else if (use_dyntens .and. trim(dyntens_g_mode)=='global_fsd') then
+                  write(nu_diag,*) ' Native conditioned FSD feedback; closure cap=0.05'
                else
                   write(nu_diag,*) ' FSD candidate only: applied g=1; Ktens unchanged'
                endif
