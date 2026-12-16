@@ -41,9 +41,16 @@ def test_daily_segment_contract(name, segment):
     for key in ("f_aice","f_hi","f_uvel","f_vvel"):
         assert d["icefields_nml",key]=="'d'"
 
-def test_blocked_feedback(tmp_path):
+@pytest.mark.parametrize("manifest", [None, '{"status":"BLOCKED"}'])
+def test_blocked_feedback(tmp_path, manifest):
+    repo=tmp_path/"repo"
+    runs=tmp_path/"runs"
+    case=repo/"experiments/dtsf"/NAMES[2]
+    case.mkdir(parents=True)
+    if manifest is not None:
+        (case/"manifest.json").write_text(manifest)
     with pytest.raises(ValueError,match="feedback is blocked"):
-        stage(ROOT,tmp_path,NAMES[2],1)
+        stage(repo,runs,NAMES[2],1)
 
 def test_archive_classification():
     assert category("dt_b65f_mixed_map_s1")=="box"
