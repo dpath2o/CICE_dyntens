@@ -204,7 +204,7 @@
         use ice_state, only: aicen, trcrn
         use ice_arrays_column, only: floe_rad_c
         use icepack_intfc, only: icepack_query_tracer_flags, icepack_query_tracer_indices
-        use ice_global_reductions, only: global_sum, global_max
+        use ice_global_reductions, only: global_sum, global_maxval
         use ice_dyntens_mapping, only: dyntens_map_fsd, dyntens_map_conditional, dyntens_box_inputs, &
              dyntens_ok, dyntens_inactive, dyntens_conditioned, dyntens_incomplete, dyntens_missing
         type(block) :: b
@@ -305,9 +305,9 @@
            total_conditioned=global_sum(conditioned,distrb_info)
            total_severe=global_sum(severe,distrb_info)
            total_missing=global_sum(missing,distrb_info)
-           global_err=global_max(maxerr,distrb_info)
-           global_werr=global_max(maxwerr,distrb_info)
-           global_mw=global_max(maxmw,distrb_info)
+           global_err=global_maxval(maxerr,distrb_info)
+           global_werr=global_maxval(maxwerr,distrb_info)
+           global_mw=global_maxval(maxmw,distrb_info)
            if (my_task==master_task .and. total_conditioned>0) then
               write(nu_diag,*) 'DTSF conditioned cells this evaluation = ',total_conditioned
               write(nu_diag,*) 'DTSF severe, zero-sum cells = ',total_severe,total_missing
