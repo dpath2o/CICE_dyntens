@@ -185,7 +185,8 @@
 ! dpath2o: dyntens
       ! FSD is populated by init_restart, including initial runs.
       call update_dyntens_candidates()
-      if (use_dyntens .and. trim(dyntens_g_mode) == 'box_fsd') call update_dyntens_coefficients()
+      if (use_dyntens .and. (trim(dyntens_g_mode) == 'box_fsd' .or. &
+           trim(dyntens_g_mode) == 'global_fsd')) call update_dyntens_coefficients()
 ! dpath2o: dyntens
       call init_diags           ! initialize diagnostic output points
       call init_history_therm   ! initialize thermo history variables
