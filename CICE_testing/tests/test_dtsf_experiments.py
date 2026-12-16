@@ -1,7 +1,7 @@
 """Synthetic and real-reference configuration regressions (no model execution)."""
 from pathlib import Path
 from CICE_testing.workflows.dtsf_experiments import (
-    DATES, NAMES, compare, configure, values, prepare, stage,
+    DATES, NAMES, compare, configure, configure_baseline, values, prepare, stage,
 )
 from CICE_testing.workflows.archive_runs import category
 import pytest
@@ -51,3 +51,22 @@ def test_archive_classification():
     assert category("Cs-high-mnthly-frcg") is None
     assert category("free-slip05") is None
     assert category("dtsf-baseline") is None
+
+@pytest.mark.parametrize("segment", range(1,5))
+def test_baseline_only_changes_dtsf(segment):
+    waves=configure(TEMPLATE.read_text(),REF.read_text(),NAMES[1],segment)
+    before=values(waves)
+    after=values(configure_baseline(waves))
+    changed={key for key in before.keys()|after.keys() if before.get(key)!=after.get(key)}
+    expected={
+        ("dynamics_nml",key) for key in ("use_dyntens","use_dyntens_diagnostics",
+            "dyntens_g_mode","dyntens_box_fixture","dyntens_diameter_threshold","dyntens_g_min")
+    }|{
+        ("icefields_nml",key) for key in ("f_dyntens_large_fraction","f_dyntens_g_candidate",
+            "f_ktens_eff_candidate","f_dyntens_g","f_ktens_eff")
+    }
+    assert changed==expected
+    assert after["dynamics_nml","dyntens_g_mode"]=="'global_fsd'"
+    assert after["dynamics_nml","dyntens_g_min"]=="0.05"
+    assert after["setup_nml","runtype"]==("'initial'" if segment==1 else "'continue'")
+    assert after["tracer_nml","restart_fsd"]==(".false." if segment==1 else ".true.")
