@@ -179,8 +179,8 @@ def configure_baseline(text):
             if (group,key) in values(text):
                 text=setval(text,key,val)
             else:
-                text,n=re.subn(r"(?mi)^([ \\t]*&"+group+r"[ \\t]*)$",
-                               lambda m:m[0]+"\\n    "+key+" = "+val,text)
+                text,n=re.subn(r"(?mi)^([ \t]*&"+group+r"[ \t]*)$",
+                               lambda m:m[0]+"\n    "+key+" = "+val,text)
                 if n!=1: raise ValueError("Missing group "+group)
     return text
 
@@ -221,7 +221,7 @@ def prepare_baseline(repo,runs):
         p.write_text(config)
         manifest["segments"].append(dict(segment=i,start=str(DATES[i-1]),end=str(DATES[i]),sha256=digest(p)))
     shutil.copy2(case/"segments/ice_in.01",case/"ice_in")
-    (case/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\\n")
+    (case/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
     print("PREPARED EXPERIMENTAL BASELINE (NOT SUBMITTED)",case)
 
 def stage(repo,runs,name,segment):
