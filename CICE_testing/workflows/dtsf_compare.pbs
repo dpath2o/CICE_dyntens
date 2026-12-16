@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -N dtsf-compare
+#PBS -P gv90
+#PBS -q normal
+#PBS -l ncpus=4
+#PBS -l mem=32GB
+#PBS -l walltime=04:00:00
+#PBS -l jobfs=2GB
+#PBS -l storage=gdata/gv90+gdata/xp65+scratch/gv90
+#PBS -l wd
+#PBS -j oe
+set -euo pipefail
+: "${REPO:?Set REPO to CICE_dyntens repository}"
+: "${RUNS:?Set RUNS to experiment run root}"
+: "${OUT:?Set OUT to analysis output directory}"
+: "${PYTHON:?Set PYTHON to working analysis Python executable}"
+: "${CONDITIONING_LOG:?Set CONDITIONING_LOG to preserved completed segment log}"
+cd "$REPO"
+mkdir -p "$OUT"
+export PYTHONPATH="$REPO:${PYTHONPATH:-}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export MPLCONFIGDIR="${PBS_JOBFS:-/tmp}/mpl-$PBS_JOBID"
+mkdir -p "$MPLCONFIGDIR"
+"$PYTHON" -u -m CICE_testing.validation.dtsf_compare \
+    --runs "$RUNS" --out "$OUT" \
+    --start "${START:-1995-01-01}" --end "${END:-1995-06-30}" \
+    --map-month "${MAP_MONTH:-1995-06}" \
+    --conditioning-log "$CONDITIONING_LOG" \
+    2>&1 | tee "$OUT/compare.${PBS_JOBID}.log"
