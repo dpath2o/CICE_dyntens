@@ -7,10 +7,10 @@ module ice_dyntens_mapping
   integer, parameter, public :: dyntens_kind = selected_real_kind(13)
   integer, parameter, public :: dyntens_ok=0, dyntens_inactive=1, &
        dyntens_bad_shape=2, dyntens_bad_parameter=3, dyntens_bad_diameter=4, &
-       dyntens_bad_area=5, dyntens_bad_fsd=6
+       dyntens_bad_area=5, dyntens_bad_fsd=6, dyntens_conditioned=7
   real(dyntens_kind), parameter :: sum_tol=1.e-10_dyntens_kind, &
        area_min=1.e-12_dyntens_kind
-  public :: dyntens_map_fsd, dyntens_box_inputs
+  public :: dyntens_map_fsd, dyntens_map_conditional, dyntens_box_inputs
 contains
   pure subroutine dyntens_map_fsd(area, fsd, diameter, threshold, gmin, ktens, &
                                  large_fraction, g, ktens_eff, status)
@@ -74,6 +74,46 @@ contains
     ktens_eff=ktens*g
     status=dyntens_ok
   end subroutine dyntens_map_fsd
+  ! Native FSD is read-only. Keep exact strict results where admissible.
+  ! Only repair closure in the local constitutive evaluation, never in Icepack.
+  pure subroutine dyntens_map_conditional(area,fsd,diameter,threshold,gmin,ktens,closure_max, &
+                                         large_fraction,g,ktens_eff,status)
+    real(dyntens_kind), intent(in) :: area(:),fsd(:,:),diameter(:)
+    real(dyntens_kind), intent(in) :: threshold,gmin,ktens,closure_max
+    real(dyntens_kind), intent(out) :: large_fraction,g,ktens_eff
+    integer, intent(out) :: status
+    real(dyntens_kind) :: total_area,bin_sum,fraction
+    integer :: n
+    call dyntens_map_fsd(area,fsd,diameter,threshold,gmin,ktens,large_fraction,g,ktens_eff,status)
+    if (.not.ieee_is_finite(closure_max)) then
+      status=dyntens_bad_parameter
+      return
+    endif
+    if (closure_max<sum_tol .or. closure_max>=1._dyntens_kind) then
+      status=dyntens_bad_parameter
+      return
+    endif
+    if (status/=dyntens_bad_fsd) return
+    total_area=sum(area)
+    fraction=0._dyntens_kind
+    do n=1,size(area)
+      if (area(n)==0._dyntens_kind) cycle
+      if (.not.all(ieee_is_finite(fsd(:,n)))) return
+      if (any(fsd(:,n)<0._dyntens_kind)) return
+      if (any(fsd(:,n)>1._dyntens_kind+sum_tol)) return
+      bin_sum=sum(fsd(:,n))
+      if (.not.ieee_is_finite(bin_sum)) return
+      if (bin_sum<=0._dyntens_kind .or. abs(bin_sum-1._dyntens_kind)>closure_max) return
+      fraction=fraction+(area(n)/total_area)*(sum(fsd(:,n),mask=diameter>threshold)/bin_sum)
+    enddo
+    if (.not.ieee_is_finite(fraction)) return
+    if (fraction< -sum_tol .or. fraction>1._dyntens_kind+sum_tol) return
+    large_fraction=max(0._dyntens_kind,min(1._dyntens_kind,fraction))
+    g=gmin+(1._dyntens_kind-gmin)*large_fraction
+    ktens_eff=ktens*g
+    status=dyntens_conditioned
+  end subroutine dyntens_map_conditional
+
   ! Explicit shadow inputs for diagnostic-only B6.5 box tests.
   ! These arrays never overwrite prognostic aicen/trcrn.
   pure subroutine dyntens_box_inputs(mode, global_i, area, fsd, status)
