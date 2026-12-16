@@ -162,8 +162,73 @@ def prepare(repo,runs,reference,apply):
             shutil.copy2(case/"segments/ice_in.01",case/"ice_in")
         (case/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
 
+def configure_baseline(text):
+    """Change only DTSF switches and diagnostic output in a matched waves segment."""
+    for key,val in dict(use_dyntens=".true.",use_dyntens_diagnostics=".true.",
+                        dyntens_g_mode="'global_fsd'").items():
+        text=setval(text,key,val)
+    additions={"dynamics_nml":{"dyntens_box_fixture":"'none'",
+                                "dyntens_diameter_threshold":"300.0",
+                                "dyntens_g_min":"0.05"},
+               "icefields_nml":{"f_dyntens_large_fraction":"'d'",
+                                "f_dyntens_g_candidate":"'d'",
+                                "f_ktens_eff_candidate":"'d'",
+                                "f_dyntens_g":"'d'","f_ktens_eff":"'d'"}}
+    for group,fields in additions.items():
+        for key,val in fields.items():
+            if (group,key) in values(text):
+                text=setval(text,key,val)
+            else:
+                text,n=re.subn(r"(?mi)^([ \\t]*&"+group+r"[ \\t]*)$",
+                               lambda m:m[0]+"\\n    "+key+" = "+val,text)
+                if n!=1: raise ValueError("Missing group "+group)
+    return text
+
+def prepare_baseline(repo,runs):
+    """Explicit opt-in: populate existing placeholder only, never touch controls."""
+    case=repo/"experiments/dtsf"/NAMES[2]
+    waves=repo/"experiments/dtsf"/NAMES[1]
+    run=runs/NAMES[2]
+    manifest=json.loads((case/"manifest.json").read_text())
+    wm=json.loads((waves/"manifest.json").read_text())
+    if manifest["status"]!="BLOCKED" or run.exists() or run.is_symlink():
+        raise ValueError("Baseline destination already populated")
+    if any((case/"segments").iterdir()) or any((case/f).exists() for f in FILES+("ice_in","logs")):
+        raise ValueError("Baseline placeholder not empty")
+    commit=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
+    status=subprocess.check_output(["git","-C",str(repo),"status","--porcelain","--untracked-files=all"],text=True)
+    if any(line[3:].startswith(("cicecore/","icepack/","configuration/")) for line in status.splitlines()):
+        raise ValueError("Model source is dirty")
+    if manifest["reference_sha256"]!=wm["reference_sha256"]:
+        raise ValueError("Control reference mismatch")
+    configs=[]
+    for i,entry in enumerate(wm["segments"],1):
+        p=waves/"segments"/f"ice_in.{i:02d}"
+        if digest(p)!=entry["sha256"]: raise ValueError("Waves segment changed")
+        configs.append(configure_baseline(p.read_text()))
+    if len(configs)!=4: raise ValueError("Expected four waves segments")
+    for d in ("history","restart"): (run/d).mkdir(parents=True)
+    (case/"logs").mkdir()
+    for f in FILES: shutil.copy2(waves/f,case/f)
+    for f in ("cice.settings","cice.run"):
+        p=case/f
+        p.write_text(p.read_text().replace(NAMES[1],NAMES[2]))
+    manifest.update(source_commit=commit,control_source_commit=wm["source_commit"],
+                    status="experimental live feedback, prepared",feedback_status="G1/G2 live validation outstanding",
+                    mapping="global_fsd",gmin=.05,closure_max=.05,segments=[])
+    for i,config in enumerate(configs,1):
+        p=case/"segments"/f"ice_in.{i:02d}"
+        p.write_text(config)
+        manifest["segments"].append(dict(segment=i,start=str(DATES[i-1]),end=str(DATES[i]),sha256=digest(p)))
+    shutil.copy2(case/"segments/ice_in.01",case/"ice_in")
+    (case/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\\n")
+    print("PREPARED EXPERIMENTAL BASELINE (NOT SUBMITTED)",case)
+
 def stage(repo,runs,name,segment):
-    if name==NAMES[2]: raise ValueError("Global feedback is blocked")
+    if name==NAMES[2]:
+        p=repo/"experiments/dtsf"/name/"manifest.json"
+        if not p.is_file() or json.loads(p.read_text()).get("status")!="experimental live feedback, prepared":
+            raise ValueError("Global feedback is blocked; run prepare-baseline explicitly")
     case,run=repo/"experiments/dtsf"/name,runs/name
     manifest=json.loads((case/"manifest.json").read_text())
     p=case/"segments"/f"ice_in.{segment:02d}"
@@ -196,14 +261,16 @@ def stage(repo,runs,name,segment):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action",choices=("plan","prepare","stage"))
+    ap.add_argument("action",choices=("plan","prepare","prepare-baseline","stage"))
     ap.add_argument("--repo",type=Path,default=Path.cwd())
     ap.add_argument("--runs",type=Path,required=True)
     ap.add_argument("--reference",type=Path,help="Defaults to tracked exact Cs-high reference")
     ap.add_argument("--case",choices=NAMES)
     ap.add_argument("--segment",type=int,choices=range(1,5))
     args=ap.parse_args()
-    if args.action=="stage":
+    if args.action=="prepare-baseline":
+        prepare_baseline(args.repo.resolve(),args.runs.resolve())
+    elif args.action=="stage":
         if not args.case or not args.segment: ap.error("stage requires --case and --segment")
         stage(args.repo.resolve(),args.runs.resolve(),args.case,args.segment)
     else:
