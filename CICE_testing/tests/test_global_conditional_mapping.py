@@ -17,7 +17,9 @@ def test_conditional_fortran(tmp_path):
   use, intrinsic :: ieee_arithmetic
   implicit none
   integer, parameter :: rk=dyntens_kind
-  real(rk) :: a(2),f(2,2),d(2),before(2,2),fl,g,k,fl0,g0,k0
+  real(rk) :: a(2),f(2,2),d(2),before(2,2),fl,g,k,fl0,g0,k0,err,werr,mw
+  real(rk) :: aa(5),ff(12,5),dd(12)
+  integer :: i
   integer :: s,s0
   d=[100._rk,400._rk]
   a=[.3_rk,.6_rk]
@@ -43,10 +45,10 @@ def test_conditional_fortran(tmp_path):
   if (s/=dyntens_ok.or.abs(k-.143_rk)>1e-12_rk) stop 6
   f(:,1)=[.2_rk,.7_rk]
   call check()
-  if (s/=dyntens_bad_fsd) stop 7
+  if (s/=dyntens_incomplete.or.abs(fl-.7_rk/.9_rk)>1e-12_rk) stop 7
   f(:,1)=0
   call check()
-  if (s/=dyntens_bad_fsd) stop 8
+  if (s/=dyntens_missing.or.g/=1._rk.or.k/=.2_rk) stop 8
   f(:,1)=[-.01_rk,1._rk]
   call check()
   if (s/=dyntens_bad_fsd) stop 9
@@ -61,9 +63,38 @@ def test_conditional_fortran(tmp_path):
   f(:,1)=[0._rk,1._rk]
   call check()
   if (s/=dyntens_ok.or.abs(k-.2_rk)>1e-12_rk) stop 12
+  ! Reproduce exact timestep-2 failure: category 1, largest bin = 0.5.
+  aa=0
+  aa(1)=.02548046013846568_rk
+  ff=0
+  ff(12,1)=.5_rk
+  dd=[(50._rk*i,i=1,12)]
+  call dyntens_map_conditional(aa,ff,dd,300._rk,.05_rk,.2_rk,.05_rk,fl,g,k,s,err,werr,mw)
+  if (s/=dyntens_incomplete.or.fl/=1._rk.or.k/=.2_rk) stop 13
+  if (err/=.5_rk.or.werr/=.5_rk.or.mw/=0._rk) stop 14
+  if (ff(12,1)/=.5_rk.or.sum(ff)/=.5_rk) stop 15
+  ! Missing category contributes neutral scaling; valid small floes remain weak.
+  a=[.3_rk,.6_rk]
+  f(:,1)=[1._rk,0._rk]
+  f(:,2)=0
+  call check()
+  if (s/=dyntens_missing.or.abs(fl-2._rk/3._rk)>1e-12_rk) stop 16
+  if (abs(mw-2._rk/3._rk)>1e-12_rk) stop 17
+  f(:,2)=[0._rk,1e-200_rk]
+  call check()
+  if (s/=dyntens_incomplete.or.abs(fl-2._rk/3._rk)>1e-12_rk) stop 18
+  f(:,2)=[1._rk,1._rk]
+  call check()
+  if (s/=dyntens_incomplete.or.abs(fl-1._rk/3._rk)>1e-12_rk) stop 19
+  f(:,2)=[ieee_value(0._rk,ieee_quiet_nan),1._rk]
+  call check()
+  if (s/=dyntens_bad_fsd) stop 20
+  f(:,2)=[0._rk,1.1_rk]
+  call check()
+  if (s/=dyntens_bad_fsd) stop 21
 contains
   subroutine check()
-    call dyntens_map_conditional(a,f,d,300._rk,.05_rk,.2_rk,.05_rk,fl,g,k,s)
+    call dyntens_map_conditional(a,f,d,300._rk,.05_rk,.2_rk,.05_rk,fl,g,k,s,err,werr,mw)
   end subroutine
 end program
 """)
