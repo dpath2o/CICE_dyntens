@@ -7,7 +7,7 @@ module ice_dyntens_mapping
   integer, parameter, public :: dyntens_kind = selected_real_kind(13)
   integer, parameter, public :: dyntens_ok=0, dyntens_inactive=1, &
        dyntens_bad_shape=2, dyntens_bad_parameter=3, dyntens_bad_diameter=4, &
-       dyntens_bad_area=5, dyntens_bad_fsd=6, dyntens_conditioned=7
+       dyntens_bad_area=5, dyntens_bad_fsd=6, dyntens_conditioned=7, dyntens_incomplete=8, dyntens_missing=9
   real(dyntens_kind), parameter :: sum_tol=1.e-10_dyntens_kind, &
        area_min=1.e-12_dyntens_kind
   public :: dyntens_map_fsd, dyntens_map_conditional, dyntens_box_inputs
@@ -74,28 +74,38 @@ contains
     ktens_eff=ktens*g
     status=dyntens_ok
   end subroutine dyntens_map_fsd
-  ! Native FSD is read-only. Keep exact strict results where admissible.
-  ! Only repair closure in the local constitutive evaluation, never in Icepack.
-  pure subroutine dyntens_map_conditional(area,fsd,diameter,threshold,gmin,ktens,closure_max, &
-                                         large_fraction,g,ktens_eff,status)
+  ! Native FSD is read-only. Preserve exact strict results for valid states.
+  ! A positive sum defines a conditional distribution, even during emergence.
+  ! A zero-sum category has unknown composition: use neutral tensile scaling
+  ! for its area contribution only (equivalent to F_L=1 for that contribution).
+  ! This is a fallback assumption, not an observed large-floe fraction.
+  pure subroutine dyntens_map_conditional(area,fsd,diameter,threshold,gmin,ktens,closure_warn, &
+                                         large_fraction,g,ktens_eff,status,max_error,weighted_error,missing_weight)
     real(dyntens_kind), intent(in) :: area(:),fsd(:,:),diameter(:)
-    real(dyntens_kind), intent(in) :: threshold,gmin,ktens,closure_max
+    real(dyntens_kind), intent(in) :: threshold,gmin,ktens,closure_warn
     real(dyntens_kind), intent(out) :: large_fraction,g,ktens_eff
     integer, intent(out) :: status
-    real(dyntens_kind) :: total_area,bin_sum,fraction
+    real(dyntens_kind), intent(out), optional :: max_error,weighted_error,missing_weight
+    real(dyntens_kind) :: total_area,bin_sum,fraction,err,maxerr,werr,missing,w,scale
     integer :: n
+    if (present(max_error)) max_error=0._dyntens_kind
+    if (present(weighted_error)) weighted_error=0._dyntens_kind
+    if (present(missing_weight)) missing_weight=0._dyntens_kind
     call dyntens_map_fsd(area,fsd,diameter,threshold,gmin,ktens,large_fraction,g,ktens_eff,status)
-    if (.not.ieee_is_finite(closure_max)) then
+    if (.not.ieee_is_finite(closure_warn)) then
       status=dyntens_bad_parameter
       return
     endif
-    if (closure_max<sum_tol .or. closure_max>=1._dyntens_kind) then
+    if (closure_warn<sum_tol .or. closure_warn>=1._dyntens_kind) then
       status=dyntens_bad_parameter
       return
     endif
     if (status/=dyntens_bad_fsd) return
     total_area=sum(area)
     fraction=0._dyntens_kind
+    maxerr=0._dyntens_kind
+    werr=0._dyntens_kind
+    missing=0._dyntens_kind
     do n=1,size(area)
       if (area(n)==0._dyntens_kind) cycle
       if (.not.all(ieee_is_finite(fsd(:,n)))) return
@@ -103,8 +113,18 @@ contains
       if (any(fsd(:,n)>1._dyntens_kind+sum_tol)) return
       bin_sum=sum(fsd(:,n))
       if (.not.ieee_is_finite(bin_sum)) return
-      if (bin_sum<=0._dyntens_kind .or. abs(bin_sum-1._dyntens_kind)>closure_max) return
-      fraction=fraction+(area(n)/total_area)*(sum(fsd(:,n),mask=diameter>threshold)/bin_sum)
+      w=area(n)/total_area
+      err=abs(bin_sum-1._dyntens_kind)
+      maxerr=max(maxerr,err)
+      werr=werr+w*err
+      scale=maxval(fsd(:,n))
+      if (scale<=0._dyntens_kind) then
+        missing=missing+w
+        fraction=fraction+w
+      else
+        ! Scale first to avoid underflow for tiny positive distributions.
+        fraction=fraction+w*(sum(fsd(:,n)/scale,mask=diameter>threshold)/sum(fsd(:,n)/scale))
+      endif
     enddo
     if (.not.ieee_is_finite(fraction)) return
     if (fraction< -sum_tol .or. fraction>1._dyntens_kind+sum_tol) return
@@ -112,6 +132,11 @@ contains
     g=gmin+(1._dyntens_kind-gmin)*large_fraction
     ktens_eff=ktens*g
     status=dyntens_conditioned
+    if (maxerr>closure_warn) status=dyntens_incomplete
+    if (missing>0._dyntens_kind) status=dyntens_missing
+    if (present(max_error)) max_error=maxerr
+    if (present(weighted_error)) weighted_error=werr
+    if (present(missing_weight)) missing_weight=missing
   end subroutine dyntens_map_conditional
 
   ! Explicit shadow inputs for diagnostic-only B6.5 box tests.
