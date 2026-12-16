@@ -1443,7 +1443,7 @@
              "dimensionless; inactive value Ktens", c1,c0,ns1,f_ktens_eff_candidate)
          call define_hist_field(n_dyntens_mapping_status,"dtens_status","1",tstr2D, tcstr, &
              "candidate mapping status code", &
-             "0=valid 1=inactive 7=conditioned; time mean is mean code; invalid inputs abort", &
+             "0=valid 1=inactive 7=conditioned 8=severe 9=missing; time mean is mean code", &
              c1,c0,ns1,f_dyntens_mapping_status)
 ! dpath2o: dyntens
          call define_hist_field(n_dyntens_g,"dyntens_g","1",tstr2D, tcstr, &
