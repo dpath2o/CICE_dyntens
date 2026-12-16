@@ -1436,14 +1436,14 @@
              "large-floe ice-area fraction before EVP", &
              "masked if any sample inactive; IC uses restored/initial state", c1,c0,ns1,f_dyntens_large_fraction)
          call define_hist_field(n_dyntens_g_candidate,"dtens_gcand","1",tstr2D, tcstr, &
-             "candidate tensile multiplier before EVP; no feedback", &
+             "candidate tensile multiplier before EVP", &
              "inactive g=1; IC uses restored/initial state", c1,c0,ns1,f_dyntens_g_candidate)
          call define_hist_field(n_ktens_eff_candidate,"ktens_cand","1",tstr2D, tcstr, &
-             "candidate Ktens*g before EVP; no feedback", &
+             "candidate Ktens*g before EVP", &
              "dimensionless; inactive value Ktens", c1,c0,ns1,f_ktens_eff_candidate)
          call define_hist_field(n_dyntens_mapping_status,"dtens_status","1",tstr2D, tcstr, &
-             "candidate mapping inactive indicator", &
-             "0=valid 1=inactive; time mean is inactive sample fraction; invalid inputs abort", &
+             "candidate mapping status code", &
+             "0=valid 1=inactive 7=conditioned; time mean is mean code; invalid inputs abort", &
              c1,c0,ns1,f_dyntens_mapping_status)
 ! dpath2o: dyntens
          call define_hist_field(n_dyntens_g,"dyntens_g","1",tstr2D, tcstr, &
